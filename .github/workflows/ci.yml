@@ -86,6 +86,7 @@ jobs:
       - name: Run migrations against production Neon DB
         env:
           DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          PYTHONPATH: src
         run: poetry run alembic upgrade head
 
       - name: Build, log in to GHCR, and push image
