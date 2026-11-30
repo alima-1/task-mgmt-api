@@ -19,7 +19,17 @@ load_dotenv()
 database_url = os.getenv("DATABASE_URL")
 
 if database_url:
+    # make_url turns an address string into a URL object, which is easier to manipulate
     DATABASE_URL = make_url(database_url)
+    if DATABASE_URL.drivername == "postgresql":
+        # Use the asyncpg driver for PostgreSQL
+        DATABASE_URL = DATABASE_URL.set(drivername="postgresql+asyncpg")
+    query_params = dict(DATABASE_URL.query)
+    if "sslmode" in query_params:
+        query_params["ssl"] = query_params.pop("sslmode")
+    query_params.pop("channel_binding", None)
+    DATABASE_URL = DATABASE_URL.set(query=query_params)
+
 else:
     drivername = os.getenv("DB_DRIVER")
     username = os.getenv("DB_USER")
@@ -35,6 +45,7 @@ else:
         host=host,
         port=port,
         database=db,
+        query={"ssl": "require"} if os.getenv("DB_SSLMODE") == "require" else {},
     )
 
 
