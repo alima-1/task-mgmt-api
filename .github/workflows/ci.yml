@@ -67,6 +67,10 @@ jobs:
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
 
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -83,15 +87,42 @@ jobs:
       - name: Install production dependencies
         run: poetry install --only main --no-interaction --no-ansi --no-root
 
+      - name: Build image
+        run: docker build -t ghcr.io/${{ github.repository_owner }}/task-mgmt-api:${{ github.sha }} .
+
+      - name: Create Neon branch
+        id: create-branch
+        uses: neondatabase/create-branch-action@v6
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          branch_name: ci/run-${{ github.run_id }}
+          api_key: ${{ secrets.NEON_API_KEY }}
+
+      - name: Run migrations against Neon branch
+        env:
+          DATABASE_URL: ${{ steps.create-branch.outputs.db_url }}
+          PYTHONPATH: src
+        run: poetry run alembic upgrade head
+
+      # 4. Only reached if the branch migration succeeded
       - name: Run migrations against production Neon DB
         env:
           DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           PYTHONPATH: src
         run: poetry run alembic upgrade head
 
-      - name: Build, log in to GHCR, and push image
+      # 5. Only reached if the production migration succeeded
+      - name: Log in to GHCR and push image
         run: |
-          docker build -t ghcr.io/${{ github.repository_owner }}/task-mgmt-api:${{ github.sha }} .
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
           docker push ghcr.io/${{ github.repository_owner }}/task-mgmt-api:${{ github.sha }}
 
+      # 6. Cleanup runs even if earlier steps failed, but only if the
+      #    branch was actually created
+      - name: Delete Neon branch
+        if: always() && steps.create-branch.outcome == 'success'
+        uses: neondatabase/delete-branch-action@v3
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          branch: ${{ steps.create-branch.outputs.branch_id }}
+          api_key: ${{ secrets.NEON_API_KEY }}
