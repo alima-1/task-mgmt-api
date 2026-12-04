@@ -1,4 +1,4 @@
-name: CI
+name: CI/CD
 
 on:
   push:
@@ -131,6 +131,14 @@ jobs:
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
           docker push ghcr.io/${{ github.repository_owner }}/task-mgmt-api:${{ github.sha }}
+
+      - name: Trigger Render deploy
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/task-mgmt-api:${{ github.sha }}
+        run: |
+          curl --fail --silent --show-error -G "$RENDER_DEPLOY_HOOK_URL" \
+            --data-urlencode "imgURL=$IMAGE"
 
       # 6. Cleanup runs even if earlier steps failed, but only if the
       #    branch was actually created
