@@ -132,3 +132,212 @@ async def test_get_task_by_id_returns_404_for_nonexistent_task(client):
     response = await client.get("/v1/tasks/9999")  # Assuming this ID doesn't exist
     assert response.status_code == 404
     assert response.json()["detail"]["message"] == "Task not found"
+
+
+@pytest.mark.asyncio
+async def test_put_task_updates_entire_task(client):
+    create_response = await client.post(
+        "/v1/tasks",
+        json={
+            "name": "Original task",
+            "description": "Original description",
+            "due_date": (date.today() + timedelta(days=2)).isoformat(),
+            "completed": False,
+        },
+    )
+    task_id = create_response.json()["id"]
+
+    response = await client.put(
+        f"/v1/tasks/{task_id}",
+        json={
+            "name": "Updated task",
+            "description": "Updated description",
+            "due_date": (date.today() + timedelta(days=3)).isoformat(),
+            "completed": True,
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["id"] == task_id
+    assert data["name"] == "Updated task"
+    assert data["description"] == "Updated description"
+    assert data["completed"] is True
+
+
+@pytest.mark.asyncio
+async def test_put_task_allows_updating_description_without_duplicate(client):
+    due_date = (date.today() + timedelta(days=2)).isoformat()
+    create_response = await client.post(
+        "/v1/tasks",
+        json={
+            "name": "Unchanged task",
+            "description": "Before",
+            "due_date": due_date,
+            "completed": False,
+        },
+    )
+    task_id = create_response.json()["id"]
+
+    response = await client.put(
+        f"/v1/tasks/{task_id}",
+        json={
+            "name": "Unchanged task",
+            "description": "After",
+            "due_date": due_date,
+            "completed": True,
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["description"] == "After"
+    assert response.json()["completed"] is True
+
+
+@pytest.mark.asyncio
+async def test_put_task_returns_404_for_nonexistent_task(client):
+    response = await client.put(
+        "/v1/tasks/9999",
+        json={
+            "name": "Missing",
+            "description": None,
+            "due_date": (date.today() + timedelta(days=1)).isoformat(),
+            "completed": False,
+        },
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["message"] == "Task not found"
+
+
+@pytest.mark.asyncio
+async def test_put_task_rejects_past_due_date(client):
+    create_response = await client.post(
+        "/v1/tasks",
+        json={
+            "name": "PUT past date",
+            "due_date": (date.today() + timedelta(days=2)).isoformat(),
+            "completed": False,
+        },
+    )
+    task_id = create_response.json()["id"]
+
+    response = await client.put(
+        f"/v1/tasks/{task_id}",
+        json={
+            "name": "PUT past date",
+            "description": None,
+            "due_date": (date.today() - timedelta(days=1)).isoformat(),
+            "completed": False,
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["message"] == "Due date cannot be in the past"
+
+
+@pytest.mark.asyncio
+async def test_put_task_rejects_duplicate_name_and_due_date(client):
+    due_date = (date.today() + timedelta(days=2)).isoformat()
+    await client.post(
+        "/v1/tasks",
+        json={"name": "First task", "due_date": due_date, "completed": False},
+    )
+    second = await client.post(
+        "/v1/tasks",
+        json={"name": "Second task", "due_date": due_date, "completed": False},
+    )
+
+    response = await client.put(
+        f"/v1/tasks/{second.json()['id']}",
+        json={
+            "name": "First task",
+            "description": None,
+            "due_date": due_date,
+            "completed": False,
+        },
+    )
+
+    assert response.status_code == 409
+    assert (
+        response.json()["detail"]["message"]
+        == "Task with the same name and due date already exists"
+    )
+
+
+@pytest.mark.asyncio
+async def test_patch_task_updates_completed_only(client):
+    create_response = await client.post(
+        "/v1/tasks",
+        json={
+            "name": "Patch task",
+            "description": "Keep this description",
+            "due_date": (date.today() + timedelta(days=2)).isoformat(),
+            "completed": False,
+        },
+    )
+    task_id = create_response.json()["id"]
+
+    response = await client.patch(
+        f"/v1/tasks/{task_id}",
+        json={"completed": True},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["completed"] is True
+    assert data["name"] == "Patch task"
+    assert data["description"] == "Keep this description"
+
+
+@pytest.mark.asyncio
+async def test_patch_task_returns_404_for_nonexistent_task(client):
+    response = await client.patch("/v1/tasks/9999", json={"completed": True})
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["message"] == "Task not found"
+
+
+@pytest.mark.asyncio
+async def test_patch_task_rejects_past_due_date(client):
+    create_response = await client.post(
+        "/v1/tasks",
+        json={
+            "name": "Patch past date",
+            "due_date": (date.today() + timedelta(days=2)).isoformat(),
+            "completed": False,
+        },
+    )
+    task_id = create_response.json()["id"]
+
+    response = await client.patch(
+        f"/v1/tasks/{task_id}",
+        json={"due_date": (date.today() - timedelta(days=1)).isoformat()},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["message"] == "Due date cannot be in the past"
+
+
+@pytest.mark.asyncio
+async def test_patch_task_rejects_duplicate_name_and_due_date(client):
+    due_date = (date.today() + timedelta(days=2)).isoformat()
+    await client.post(
+        "/v1/tasks",
+        json={"name": "Existing task", "due_date": due_date, "completed": False},
+    )
+    second = await client.post(
+        "/v1/tasks",
+        json={"name": "Other task", "due_date": due_date, "completed": False},
+    )
+
+    response = await client.patch(
+        f"/v1/tasks/{second.json()['id']}",
+        json={"name": "Existing task"},
+    )
+
+    assert response.status_code == 409
+    assert (
+        response.json()["detail"]["message"]
+        == "Task with the same name and due date already exists"
+    )

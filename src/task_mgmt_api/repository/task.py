@@ -24,9 +24,8 @@ async def get_task_by_name_and_due_date(
     due_date: datetime,
     session: AsyncSession,
 ):
-    existing_task = await session.scalar(
-        select(Task).where(Task.name == name, Task.due_date == due_date)
-    )
+    query = select(Task).where(Task.name == name, Task.due_date == due_date)
+    existing_task = await session.scalar(query)
     return existing_task
 
 

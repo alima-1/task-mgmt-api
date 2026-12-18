@@ -10,9 +10,14 @@ async def check_task_uniqueness(
     name: str,
     due_date: date,
     session: AsyncSession,
+    exclude_task_id: int | None = None,
 ) -> None:
+    if name is None or due_date is None:
+        return
     existing_task = await get_task_by_name_and_due_date(name, due_date, session)
-    if existing_task is not None:
+    if existing_task is not None and (
+        exclude_task_id is None or existing_task.id != exclude_task_id
+    ):
         raise DuplicateTaskError("Task with the same name and due date already exists")
 
 

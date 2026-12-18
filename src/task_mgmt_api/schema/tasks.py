@@ -30,7 +30,7 @@ class TaskFullUpdate(BaseModel):
 
 
 class TaskPartialUpdate(BaseModel):
-    name: str | None = Field(min_length=1)
+    name: str | None = Field(default=None, min_length=1)
     description: str | None = None
     due_date: date | None = None
     completed: bool | None = None
