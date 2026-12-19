@@ -6,6 +6,7 @@ from task_mgmt_api.exceptions import DuplicateTaskError, InvalidDueDateError
 from task_mgmt_api.repository.task import (
     create_task as create_task_repo,
 )
+from task_mgmt_api.repository.task import delete_task as delete_task_repo
 from task_mgmt_api.repository.task import (
     get_all_tasks,
     get_task_by_id,
@@ -133,3 +134,15 @@ async def patch_task(
             status_code=status.HTTP_409_CONFLICT,
             detail={"message": str(dte)},
         ) from dte
+
+
+@router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_task(task_id: int, session: AsyncSession = Depends(get_session)):
+    task = await get_task_by_id(task_id, session)
+    if not task:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"message": "Task not found"},
+        )
+
+    await delete_task_repo(task_id, session)

@@ -341,3 +341,34 @@ async def test_patch_task_rejects_duplicate_name_and_due_date(client):
         response.json()["detail"]["message"]
         == "Task with the same name and due date already exists"
     )
+
+
+@pytest.mark.asyncio
+async def test_delete_task_returns_no_content(client):
+    create_response = await client.post(
+        "/v1/tasks",
+        json={
+            "name": "Delete me",
+            "description": "This task should be deleted",
+            "due_date": (date.today() + timedelta(days=2)).isoformat(),
+            "completed": False,
+        },
+    )
+    task_id = create_response.json()["id"]
+
+    response = await client.delete(f"/v1/tasks/{task_id}")
+
+    assert response.status_code == 204
+    assert response.content == b""
+
+    get_response = await client.get(f"/v1/tasks/{task_id}")
+    assert get_response.status_code == 404
+    assert get_response.json()["detail"]["message"] == "Task not found"
+
+
+@pytest.mark.asyncio
+async def test_delete_task_returns_404_for_nonexistent_task(client):
+    response = await client.delete("/v1/tasks/9999")
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["message"] == "Task not found"
