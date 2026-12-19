@@ -1,10 +1,13 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from task_mgmt_api.database import close_db, init_db
+from task_mgmt_api.exception_handlers import (
+    integrity_error_handler,
+    sqlalchemy_error_handler,
+)
 
 from .router.tasks import router as tasks_router
 
@@ -19,17 +22,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Task Management API", version="1.0.0", lifespan=lifespan)
 
 
-@app.exception_handler(IntegrityError)
-async def integrity_error_handler(request, exc):
-    return JSONResponse(
-        status_code=409,
-        content={"detail": "Task already exists or violates data constraints"},
-    )
-
-
-@app.exception_handler(SQLAlchemyError)
-async def sqlalchemy_error_handler(request, exc):
-    return JSONResponse(status_code=500, content={"detail": "Database error"})
-
+app.add_exception_handler(IntegrityError, integrity_error_handler)
+app.add_exception_handler(SQLAlchemyError, sqlalchemy_error_handler)
 
 app.include_router(tasks_router)
